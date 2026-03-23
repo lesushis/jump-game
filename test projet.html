@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Mon jeu</title>
+  </head>
+  <body>
+    <canvas id="jeu" width="800" height="500"></canvas>
+    <input id="pseudoInput" type="text" placeholder="Ton pseudo..." style="display:block; margin-top:10px; padding:8px; font-size:16px; width:200px;">
+    <div id="cheats" style="display:none; margin-top:10px;">
+      <label><input type="checkbox" id="chInvincible"> Invincible</label><br>
+      <label><input type="checkbox" id="chSuperSaut"> Super saut</label><br>
+      <label><input type="checkbox" id="chScoreX10"> Score x10</label><br>
+      <label><input type="checkbox" id="chFacile"> Plateformes faciles</label>
+    </div>
+    <script>
+      const canvas = document.getElementById("jeu");
+      const ctx = canvas.getContext("2d");
+      const input = document.getElementById("pseudoInput");
+      const skinsColors = ["#4169E1", "#00cc00", "#FF69B4", "#FFD700"];
+
+      let x, y, vy, camY, plusHautY, score, plateformes, ennemis;
+      let meilleurScore = 0;
+      let pseudo = "";
+      let skin = 0;
+      let etat = "debut";
+      let difficulte = 1;
+      let particules = [];
+      let pieces = [];
+      let invincible = false;
+      let superSaut = false;
+      let scoreX10 = false;
+      let facile = false;
+      let nuages = [];
+      let planetes = [
+    {x: 150, y: -2500, r: 40, couleur: "#FF6B35"},
+    {x: 500, y: -3000, r: 25, couleur: "#4FC3F7"},
+    {x: 700, y: -3500, r: 35, couleur: "#CE93D8"},
+    {x: 300, y: -4000, r: 20, couleur: "#A5D6A7"},
+    {x: 600, y: -4500, r: 50, couleur: "#FFD54F"},
+    {x: 150, y: -5500, r: 40, couleur: "#FF6B35"},
+    {x: 500, y: -6000, r: 25, couleur: "#4FC3F7"},
+    {x: 700, y: -6500, r: 35, couleur: "#CE93D8"},
+    {x: 300, y: -7000, r: 20, couleur: "#A5D6A7"},
+    {x: 600, y: -7500, r: 50, couleur: "#FFD54F"},
+    {x: 500, y: 83000, r: 25, couleur: "#4FC3F7"},
+    {x: 700, y: -8500, r: 35, couleur: "#CE93D8"},
+    {x: 300, y: -9000, r: 20, couleur: "#A5D6A7"},
+    {x: 600, y: -9500, r: 50, couleur: "#FFD54F"},
+    {x: 150, y: -10500, r: 40, couleur: "#FF6B35"},
+    {x: 500, y: -11000, r: 25, couleur: "#4FC3F7"},
+    {x: 700, y: -12500, r: 35, couleur: "#CE93D8"},
+    {x: 300, y: -15000, r: 20, couleur: "#A5D6A7"},
+    {x: 600, y: -16500, r: 50, couleur: "#FFD54F"},
+];
+
+      for (let i = 0; i < 10; i++) {
+        nuages.push({x: Math.random() * 800, y: Math.random() * 2000 - 2000, w: 60 + Math.random() * 80});
+      }
+
+      let touches = {};
+      document.addEventListener("keydown", function(e) { touches[e.key] = true; });
+      document.addEventListener("keyup", function(e) { touches[e.key] = false; });
+
+      function restart() {
+        etat = "jeu";
+        pseudo = input.value || "Joueur";
+        input.style.display = "none";
+        document.getElementById("cheats").style.display = "none";
+        invincible = document.getElementById("chInvincible").checked;
+        superSaut = document.getElementById("chSuperSaut").checked;
+        scoreX10 = document.getElementById("chScoreX10").checked;
+        facile = document.getElementById("chFacile").checked;
+        x = 50; y = 440; vy = 0; camY = 0; plusHautY = 240; score = 0;
+        particules = []; pieces = [];
+        plateformes = [
+          {x: 100, y: 400, w: 150, h: 20, visible: true, timer: 0, timerDisp: 0, vitesse: 0, rebond: false},
+          {x: 250, y: 320, w: 150, h: 20, visible: true, timer: 0, timerDisp: 0, vitesse: 2, rebond: false},
+          {x: 400, y: 240, w: 150, h: 20, visible: true, timer: 0, timerDisp: 0, vitesse: -2, rebond: false}
+        ];
+        ennemis = [{x: 110, y: 370, w: 25, h: 25, dir: 1, minX: 100, maxX: 225}];
+        dessiner();
+      }
+
+      function dessinerDebut() {
+        etat = "debut";
+        input.style.display = "block";
+        document.getElementById("cheats").style.display = "block";
+        ctx.fillStyle = "skyblue";
+        ctx.fillRect(0, 0, 800, 500);
+        ctx.fillStyle = "#4169E1";
+        ctx.font = "60px Arial";
+        ctx.fillText("JUMP!!!", 280, 150);
+        ctx.fillStyle = "black";
+        ctx.font = "20px Arial";
+        ctx.fillText("Monte le plus haut possible !", 240, 210);
+        ctx.fillText("Evite les ennemis rouges !", 255, 240);
+        ctx.fillText("Entre ton pseudo ci-dessous !", 245, 270);
+        ctx.fillStyle = "white";
+        ctx.fillRect(300, 290, 200, 50);
+        ctx.fillStyle = "black";
+        ctx.font = "20px Arial";
+        ctx.fillText("Jouer !", 365, 322);
+        ctx.fillStyle = "black";
+        ctx.font = "16px Arial";
+        ctx.fillText("Choisis ton skin :", 240, 370);
+        for (let i = 0; i < skinsColors.length; i++) {
+          ctx.fillStyle = skin === i ? "yellow" : "white";
+          ctx.fillRect(240 + i * 70, 380, 50, 50);
+          ctx.fillStyle = "#F4A460";
+          ctx.beginPath();
+          ctx.arc(240 + i * 70 + 25, 390, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = skinsColors[i];
+          ctx.fillRect(240 + i * 70 + 5, 400, 20, 15);
+        }
+      }
+
+      function gameOver() {
+        etat = "gameover";
+        if (score > meilleurScore) meilleurScore = score;
+        input.style.display = "block";
+        ctx.fillStyle = "rgba(0,0,0,0.5)";
+        ctx.fillRect(0, 0, 800, 500);
+        ctx.fillStyle = "white";
+        ctx.font = "40px Arial";
+        ctx.fillText("Game Over !", 280, 180);
+        ctx.font = "20px Arial";
+        ctx.fillText(pseudo + " - Score : " + score, 300, 240);
+        ctx.fillText("Meilleur : " + meilleurScore, 320, 270);
+        ctx.fillStyle = "white";
+        ctx.fillRect(300, 310, 200, 50);
+        ctx.fillStyle = "black";
+        ctx.font = "20px Arial";
+        ctx.fillText("Rejouer !", 355, 342);
+      }
+
+      canvas.addEventListener("click", function(e) {
+        let rect = canvas.getBoundingClientRect();
+        let cx = e.clientX - rect.left;
+        let cy = e.clientY - rect.top;
+        if (etat === "debut") {
+          if (cx > 300 && cx < 500 && cy > 290 && cy < 340) restart();
+          for (let i = 0; i < 4; i++) {
+            if (cx > 240 + i * 70 && cx < 290 + i * 70 && cy > 380 && cy < 430) {
+              skin = i;
+              dessinerDebut();
+            }
+          }
+        }
+        if (etat === "gameover" && cx > 300 && cx < 500 && cy > 310 && cy < 360) restart();
+      });
+
+      function dessiner() {
+        if (etat !== "jeu") return;
+        vy += 0.5;
+        if (touches["ArrowRight"] || touches["d"]) x += 5;
+        if (touches["ArrowLeft"] || touches["q"]) x -= 5;
+        if (touches["ArrowUp"] || touches[" "] || touches["z"]) {
+          let surSol = y + 40 >= 500;
+          let surPlateforme = plateformes.some(p => p.visible && x + 30 > p.x && x < p.x + p.w && y + 40 >= p.y && y + 40 <= p.y + 25);
+          if (surSol || surPlateforme) {
+            vy = superSaut ? -20 : -11;
+            touches["ArrowUp"] = false;
+            touches[" "] = false;
+          }
+        }
+        y += vy;
+        if (y < camY + 150) camY = y - 150;
+        if (y + 40 > 500) { y = 460; vy = 0; }
+
+        for (let p of plateformes) {
+          if (p.visible) {
+            if (x + 30 > p.x && x < p.x + p.w && y + 40 > p.y && y + 40 < p.y + 30 && vy > 0) {
+              y = p.y - 40;
+              vy = p.rebond ? -18 : 0;
+              if (p.rebond) {
+                for (let i = 0; i < 8; i++) {
+                  particules.push({x: x + 15, y: p.y, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 4, vie: 30, couleur: "orange"});
+                }
+              }
+              if (p.timerDisp === 0) p.timerDisp = 300;
+            }
+          }
+          if (p.timerDisp > 0) { p.timerDisp--; if (p.timerDisp === 0) { p.visible = false; p.timer = 300; } }
+          if (p.timer > 0) { p.timer--; if (p.timer === 0) p.visible = true; }
+          if (p.vitesse !== 0) { p.x += p.vitesse; if (p.x < 0 || p.x + p.w > 800) p.vitesse *= -1; }
+        }
+
+        while (plusHautY > camY - 100) {
+          plusHautY -= facile ? 40 : 50 + Math.floor(Math.random() * 20) + difficulte * 5;
+          plateformes.push({x: Math.floor(Math.random() * 600), y: plusHautY, w: Math.max(60, 140 - difficulte * 10 + Math.floor(Math.random() * 60)), h: 20, visible: true, timer: 0, timerDisp: 0, vitesse: Math.random() > 0.5 ? (Math.random() > 0.5 ? 2 : -2) : 0, rebond: Math.random() > 0.7});
+          let p = plateformes[plateformes.length - 1];
+          if (Math.random() > 0.6) ennemis.push({x: p.x + 10, y: plusHautY - 25, w: 25, h: 25, dir: 1, minX: p.x, maxX: p.x + p.w - 25});
+          if (Math.random() > 0.8) pieces.push({x: p.x + p.w / 2, y: plusHautY - 20, collectee: false});
+        }
+
+        for (let e of ennemis) { e.x += e.dir * (2 + difficulte * 0.5); if (e.x < e.minX || e.x > e.maxX) e.dir *= -1; }
+        for (let e of ennemis) {
+          if (!invincible && x + 30 > e.x && x < e.x + e.w && y + 40 > e.y && y < e.y + e.h) { gameOver(); return; }
+        }
+        if (y - camY > 500) { gameOver(); return; }
+
+        score = Math.floor(-camY / 10) * (scoreX10 ? 10 : 1);
+        difficulte = 1 + Math.floor(score / 50);
+
+        let hauteur = Math.max(0, -camY);
+        let couleurCiel;
+        if (hauteur < 500) couleurCiel = "skyblue";
+        else if (hauteur < 1000) couleurCiel = "#d65c0c";
+        else if (hauteur < 2000) couleurCiel = "#4B0082";
+        else couleurCiel = "#05045b";
+        ctx.fillStyle = couleurCiel;
+        ctx.fillRect(0, 0, 800, 500);
+
+        if (hauteur > 1500) {
+          ctx.fillStyle = "white";
+          for (let i = 0; i < 50; i++) {
+            ctx.fillRect((i * 173) % 800, (i * 97 - camY * 0.3) % 500, 2, 2);
+          }
+        }
+if (hauteur > 2000) {
+    for (let pl of planetes) {
+        ctx.fillStyle = pl.couleur;
+        ctx.beginPath();
+        ctx.arc(pl.x, pl.y - camY, pl.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.3)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(pl.x, pl.y - camY, pl.r * 1.6, pl.r * 0.4, 0.5, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+}
+        ctx.fillStyle = "white";
+        for (let n of nuages) {
+          ctx.beginPath();
+          ctx.arc(n.x, n.y - camY, n.w / 2, 0, Math.PI * 2);
+          ctx.arc(n.x + n.w / 3, n.y - camY - 15, n.w / 3, 0, Math.PI * 2);
+          ctx.arc(n.x + n.w / 1.5, n.y - camY, n.w / 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = "brown";
+        ctx.fillRect(0, 500 - camY, 800, 200);
+
+        ctx.fillStyle = "#F4A460";
+        ctx.beginPath();
+        ctx.arc(x + 15, y - camY + 10, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = skinsColors[skin];
+        ctx.fillRect(x + 5, y - camY + 20, 20, 15);
+        ctx.fillStyle = "#F4A460";
+        ctx.fillRect(x + 5, y - camY + 35, 8, 8);
+        ctx.fillRect(x + 17, y - camY + 35, 8, 8);
+
+        for (let p of plateformes) {
+          if (p.visible) { ctx.fillStyle = p.rebond ? "orange" : "green"; ctx.fillRect(p.x, p.y - camY, p.w, p.h); }
+        }
+
+        for (let e of ennemis) {
+          ctx.fillStyle = "#ff0000";
+          ctx.beginPath();
+          ctx.arc(e.x + 12, e.y - camY + 10, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#880000";
+          ctx.fillRect(e.x + 2, e.y - camY + 18, 20, 12);
+          ctx.fillStyle = "#cc0000";
+          ctx.fillRect(e.x + 2, e.y - camY + 30, 7, 7);
+          ctx.fillRect(e.x + 13, e.y - camY + 30, 7, 7);
+        }
+
+        for (let i = pieces.length - 1; i >= 0; i--) {
+          let pi = pieces[i];
+          if (!pi.collectee) {
+            ctx.fillStyle = "gold";
+            ctx.beginPath();
+            ctx.arc(pi.x, pi.y - camY, 8, 0, Math.PI * 2);
+            ctx.fill();
+            if (x + 30 > pi.x - 8 && x < pi.x + 8 && y + 40 > pi.y - 8 && y < pi.y + 8) {
+              pi.collectee = true;
+              score += 10;
+            }
+          }
+        }
+
+        for (let i = particules.length - 1; i >= 0; i--) {
+          let pa = particules[i];
+          pa.x += pa.vx; pa.y += pa.vy; pa.vy += 0.2; pa.vie--;
+          ctx.globalAlpha = pa.vie / 30;
+          ctx.fillStyle = pa.couleur;
+          ctx.fillRect(pa.x, pa.y - camY, 6, 6);
+          if (pa.vie <= 0) particules.splice(i, 1);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.fillStyle = "black";
+        ctx.font = "20px Arial";
+        ctx.fillText(pseudo + " - Score : " + score, 10, 30);
+        ctx.fillText("Meilleur : " + meilleurScore, 10, 55);
+        ctx.fillText("Niveau : " + difficulte, 10, 80);
+
+        requestAnimationFrame(dessiner);
+      }
+
+      dessinerDebut();
+    </script>
+  </body>
+</html>
